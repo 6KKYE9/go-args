@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -74,11 +75,27 @@ func TestSplitArgs(t *testing.T) {
 func TestAsJSON(t *testing.T) {
 	p := Parse([]string{"-a=1", "--b", "2", "x"})
 	out := p.asJSON()
-	if !strings.Contains(out, "\"a\": \"1\"") {
+	if !strings.Contains(out, "\"a\":\"1\"") {
 		t.Fatalf("JSON 缺少 a: %q", out)
 	}
-	if !strings.Contains(out, "\"positional\": [\"x\"]") {
+	if !strings.Contains(out, "\"positional\":[\"x\"]") {
 		t.Fatalf("JSON 位置参数异常: %q", out)
+	}
+}
+
+func TestAsJSONEscaping(t *testing.T) {
+	// 值含引号/反斜杠/换行时，必须输出合法 JSON（正确转义）
+	p := Parse([]string{`-msg="he said \"hi\"` + "\n" + `end"`})
+	out := p.asJSON()
+	// 必须用 encoding/json 转义，生成可解析的合法 JSON
+	var decoded struct {
+		Options map[string]string `json:"options"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("asJSON 输出非法 JSON: %v\n%s", err, out)
+	}
+	if decoded.Options["msg"] != "\"he said \\\"hi\\\"\nend\"" {
+		t.Fatalf("转义后值异常: %q", decoded.Options["msg"])
 	}
 }
 

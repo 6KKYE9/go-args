@@ -1,9 +1,10 @@
-// go-args 是一个零依赖的命令行参数解析与自检小工具。
+// go-args 是命令行参数解析与自检小工具。
 // 它能把一段参数（或真实 os.Args）解析成：命名选项（-k=v / -k v / --flag）、
-// 布尔开关（-bool）、位置参数，并以结构化方式输出，方便调试或教学。
+// 布尔开关（-bool）、位置参数，并以结构化方式输出。
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -80,11 +81,7 @@ func looksLikeNegativeNumber(s string) bool {
 func (p *Parsed) String() string {
 	var sb strings.Builder
 	sb.WriteString("选项 (options):\n")
-	keys := make([]string, 0, len(p.Options))
-	for k := range p.Options {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := sortedKeys(p.Options)
 	if len(keys) == 0 {
 		sb.WriteString("  (无)\n")
 	}
@@ -92,11 +89,7 @@ func (p *Parsed) String() string {
 		fmt.Fprintf(&sb, "  %s = %s\n", k, p.Options[k])
 	}
 	sb.WriteString("开关 (flags):\n")
-	fkeys := make([]string, 0, len(p.Flags))
-	for k := range p.Flags {
-		fkeys = append(fkeys, k)
-	}
-	sort.Strings(fkeys)
+	fkeys := sortedKeysBool(p.Flags)
 	if len(fkeys) == 0 {
 		sb.WriteString("  (无)\n")
 	}
@@ -113,34 +106,27 @@ func (p *Parsed) String() string {
 	return sb.String()
 }
 
-// asJSON 返回简化 JSON（避免引入额外依赖，手写拼装）。
+// asJSON 返回简化 JSON。使用 encoding/json 生成合法 JSON（正确转义引号、
+// 反斜杠与控制字符），避免手写拼装产生非法 JSON。
 func (p *Parsed) asJSON() string {
-	var sb strings.Builder
-	sb.WriteString("{\n")
-	sb.WriteString("  \"options\": {")
-	okeys := sortedKeys(p.Options)
-	parts := make([]string, 0, len(okeys))
-	for _, k := range okeys {
-		parts = append(parts, fmt.Sprintf("%q: %q", k, p.Options[k]))
+	opt := make(map[string]string, len(p.Options))
+	for k, v := range p.Options {
+		opt[k] = v
 	}
-	sb.WriteString(strings.Join(parts, ", "))
-	sb.WriteString("},\n")
-	sb.WriteString("  \"flags\": {")
-	fkeys := sortedKeysBool(p.Flags)
-	fparts := make([]string, 0, len(fkeys))
-	for _, k := range fkeys {
-		fparts = append(fparts, fmt.Sprintf("%q: %v", k, p.Flags[k]))
+	flg := make(map[string]bool, len(p.Flags))
+	for k, v := range p.Flags {
+		flg[k] = v
 	}
-	sb.WriteString(strings.Join(fparts, ", "))
-	sb.WriteString("},\n")
-	sb.WriteString("  \"positional\": [")
-	q := make([]string, len(p.Pos))
-	for i, v := range p.Pos {
-		q[i] = fmt.Sprintf("%q", v)
+	obj := struct {
+		Options     map[string]string `json:"options"`
+		Flags       map[string]bool   `json:"flags"`
+		Positional  []string          `json:"positional"`
+	}{opt, flg, p.Pos}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return "{}"
 	}
-	sb.WriteString(strings.Join(q, ", "))
-	sb.WriteString("]\n}")
-	return sb.String()
+	return string(b)
 }
 
 func sortedKeys(m map[string]string) []string {
