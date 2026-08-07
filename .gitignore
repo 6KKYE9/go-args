@@ -1,2 +1,4 @@
 go-args
 *.exe
+
+_*.txt
