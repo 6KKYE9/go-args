@@ -118,9 +118,9 @@ func (p *Parsed) asJSON() string {
 		flg[k] = v
 	}
 	obj := struct {
-		Options     map[string]string `json:"options"`
-		Flags       map[string]bool   `json:"flags"`
-		Positional  []string          `json:"positional"`
+		Options    map[string]string `json:"options"`
+		Flags      map[string]bool   `json:"flags"`
+		Positional []string          `json:"positional"`
 	}{opt, flg, p.Pos}
 	b, err := json.Marshal(obj)
 	if err != nil {
